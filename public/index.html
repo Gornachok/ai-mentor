@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ИИ-ментор</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; margin: 0; max-width: 40rem; margin-inline: auto; padding: 1rem; }
+    h1 { font-size: 1.1rem; font-weight: 600; margin: 0 0 1rem; }
+    #log { border: 1px solid #ccc; border-radius: 6px; min-height: 12rem; max-height: 60vh; overflow-y: auto; padding: 0.75rem; margin-bottom: 0.75rem; background: #fafafa; }
+    .msg { margin: 0 0 0.6rem; white-space: pre-wrap; word-break: break-word; }
+    .msg.user { color: #064; }
+    .msg.assistant { color: #036; }
+    .msg .role { font-weight: 600; font-size: 0.75rem; opacity: 0.7; display: block; margin-bottom: 0.2rem; }
+    form { display: flex; gap: 0.5rem; align-items: flex-end; }
+    textarea { flex: 1; min-height: 3rem; resize: vertical; padding: 0.5rem; font: inherit; }
+    button { padding: 0.5rem 1rem; font: inherit; cursor: pointer; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .err { color: #c00; font-size: 0.9rem; margin-top: 0.5rem; }
+  </style>
+</head>
+<body>
+  <h1>ИИ-ментор</h1>
+  <div id="log" aria-live="polite"></div>
+  <form id="f">
+    <textarea id="q" placeholder="Ваш вопрос…" autofocus></textarea>
+    <button type="submit" id="send">Отправить</button>
+  </form>
+  <div id="err" class="err" hidden></div>
+
+  <script>
+    const log = document.getElementById("log");
+    const form = document.getElementById("f");
+    const q = document.getElementById("q");
+    const send = document.getElementById("send");
+    const errEl = document.getElementById("err");
+
+    /** @type {{ role: string, content: string }[]} */
+    let messages = [];
+
+    function append(role, text) {
+      const wrap = document.createElement("div");
+      wrap.className = "msg " + role;
+      wrap.innerHTML =
+        '<span class="role">' + (role === "user" ? "Вы" : "Ментор") + "</span>" +
+        escapeHtml(text);
+      log.appendChild(wrap);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function escapeHtml(s) {
+      const d = document.createElement("div");
+      d.textContent = s;
+      return d.innerHTML;
+    }
+
+    function setError(msg) {
+      if (msg) {
+        errEl.textContent = msg;
+        errEl.hidden = false;
+      } else {
+        errEl.textContent = "";
+        errEl.hidden = true;
+      }
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = q.value.trim();
+      if (!text) return;
+      setError("");
+      q.value = "";
+      append("user", text);
+      messages.push({ role: "user", content: text });
+
+      send.disabled = true;
+      try {
+        const r = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messages }),
+        });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          messages.pop();
+          log.removeChild(log.lastChild);
+          setError(data.error || "Ошибка сервера");
+          return;
+        }
+        const reply = data.reply || "";
+        messages.push({ role: "assistant", content: reply });
+        append("assistant", reply);
+      } catch (_) {
+        messages.pop();
+        log.removeChild(log.lastChild);
+        setError("Сеть недоступна");
+      } finally {
+        send.disabled = false;
+        q.focus();
+      }
+    });
+  </script>
+</body>
+</html>
